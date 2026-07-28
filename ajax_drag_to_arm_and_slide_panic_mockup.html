@@ -1,0 +1,142 @@
+<h2 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Revised Ajax panel: security mode changes by dragging a thumb along a three-stop track, the control panel collapses itself after every change, and panic is a slide gesture that transmits immediately with a long cancel window afterwards.</h2>
+<div style="background: var(--surface-1); border-radius: 12px; padding: 1.25rem; display: flex; justify-content: center;">
+<div style="width: 320px;">
+
+<div style="background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 12px; padding: 1.25rem; text-align: center;">
+  <i id="sicon" class="ti ti-lock-open" aria-hidden="true" style="font-size: 34px; color: var(--text-success);"></i>
+  <p id="stext" style="margin: 8px 0 2px; font-size: 18px; font-weight: 500; color: var(--text-success);">Disarmed</p>
+  <p id="ssub" style="margin: 0; font-size: 13px; color: var(--text-secondary);">All detectors off</p>
+</div>
+
+<div id="collapsed" style="margin-top: 12px;">
+  <button id="openbtn" style="width: 100%;"><i class="ti ti-adjustments-horizontal" aria-hidden="true" style="font-size: 16px; vertical-align: -2px; margin-right: 6px;"></i>Change mode</button>
+</div>
+
+<div id="panel" style="margin-top: 12px; background: var(--surface-2); border: 0.5px solid var(--border); border-radius: 12px; padding: 16px;">
+  <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+    <span style="font-size: 12px; color: var(--text-secondary);">Disarm</span>
+    <span style="font-size: 12px; color: var(--text-secondary);">Night</span>
+    <span style="font-size: 12px; color: var(--text-secondary);">Arm</span>
+  </div>
+  <div id="track" style="position: relative; height: 52px; background: var(--surface-0); border-radius: 26px; touch-action: none;">
+    <div id="thumb" style="position: absolute; top: 4px; left: 4px; width: 92px; height: 44px; border-radius: 22px; background: var(--surface-2); border: 0.5px solid var(--border-strong); display: flex; align-items: center; justify-content: center; gap: 6px; cursor: grab;">
+      <i id="ticon" class="ti ti-lock-open" aria-hidden="true" style="font-size: 17px; color: var(--text-success);"></i>
+      <i class="ti ti-grip-vertical" aria-hidden="true" style="font-size: 15px; color: var(--text-muted);"></i>
+    </div>
+  </div>
+  <p id="hint" style="margin: 10px 0 0; font-size: 12px; color: var(--text-muted); text-align: center;">Drag to change · palm contact ignored</p>
+</div>
+
+<div style="height: 1px; background: var(--border); margin: 1.5rem 0;"></div>
+
+<div id="pidle" style="background: var(--surface-2); border: 0.5px solid var(--border-danger); border-radius: 12px; padding: 12px;">
+  <div id="ptrack" style="position: relative; height: 46px; background: var(--bg-danger); border-radius: 23px; touch-action: none; overflow: hidden;">
+    <span id="plabel" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; color: var(--text-danger);">Slide to send panic alarm</span>
+    <div id="pthumb" style="position: absolute; top: 3px; left: 3px; width: 40px; height: 40px; border-radius: 20px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; cursor: grab;">
+      <i class="ti ti-alert-triangle" aria-hidden="true" style="font-size: 18px; color: var(--text-danger);"></i>
+    </div>
+  </div>
+  <p style="margin: 10px 0 0; font-size: 12px; color: var(--text-muted); text-align: center;">Sends at once · silent mode available</p>
+</div>
+
+<div id="psent" style="background: var(--bg-danger); border-radius: 12px; padding: 14px 16px; display: none;">
+  <p style="margin: 0 0 2px; font-size: 15px; font-weight: 500; color: var(--text-danger);">Panic alarm sent</p>
+  <p id="pstatus" style="margin: 0 0 12px; font-size: 12px; color: var(--text-danger);">Transmitted to monitoring centre · verification in progress</p>
+  <button id="abort" style="width: 100%;">Cancel — false alarm (<span id="cdn">45</span>s)</button>
+</div>
+
+</div>
+</div>
+<script>
+(function(){
+  var modes=[
+    {id:'disarmed',name:'Disarmed',icon:'ti-lock-open',color:'--text-success',sub:'All detectors off'},
+    {id:'night',name:'Night mode',icon:'ti-moon',color:'--text-warning',sub:'Doors and windows watched'},
+    {id:'armed',name:'Armed',icon:'ti-lock',color:'--text-accent',sub:'30s entry delay on the front door'}
+  ];
+  var idx=0, open=false;
+  var track=document.getElementById('track'), thumb=document.getElementById('thumb');
+  var panel=document.getElementById('panel'), collapsed=document.getElementById('collapsed');
+
+  function travel(){ return track.clientWidth-8-thumb.offsetWidth; }
+  function place(i){ thumb.style.left=(4+travel()*i/2)+'px'; }
+
+  function paint(){
+    var m=modes[idx];
+    document.getElementById('sicon').className='ti '+m.icon;
+    document.getElementById('sicon').style.color='var('+m.color+')';
+    var st=document.getElementById('stext'); st.textContent=m.name; st.style.color='var('+m.color+')';
+    document.getElementById('ssub').textContent=m.sub;
+    var ti=document.getElementById('ticon'); ti.className='ti '+m.icon; ti.style.color='var('+m.color+')';
+    place(idx);
+  }
+  function setOpen(v){
+    open=v;
+    panel.style.display=v?'block':'none';
+    collapsed.style.display=v?'none':'block';
+    if(v) place(idx);
+  }
+  document.getElementById('openbtn').addEventListener('click',function(){ setOpen(true); });
+
+  var drag=false, off=0;
+  thumb.addEventListener('pointerdown',function(e){
+    if(e.width>28||e.height>28){ document.getElementById('hint').textContent='Palm contact ignored'; return; }
+    drag=true; off=e.clientX-thumb.getBoundingClientRect().left;
+    thumb.setPointerCapture(e.pointerId); thumb.style.cursor='grabbing'; e.preventDefault();
+  });
+  thumb.addEventListener('pointermove',function(e){
+    if(!drag) return;
+    var x=e.clientX-track.getBoundingClientRect().left-off;
+    thumb.style.left=Math.max(4,Math.min(4+travel(),x))+'px';
+  });
+  function release(){
+    if(!drag) return; drag=false; thumb.style.cursor='grab';
+    var pos=(parseFloat(thumb.style.left)-4)/travel()*2;
+    var n=Math.max(0,Math.min(2,Math.round(pos)));
+    var changed=n!==idx; idx=n; paint();
+    if(changed) setTimeout(function(){ setOpen(false); },350);
+  }
+  ['pointerup','pointercancel'].forEach(function(ev){ thumb.addEventListener(ev,release); });
+
+  var pt=document.getElementById('ptrack'), pth=document.getElementById('pthumb');
+  var pdrag=false, poff=0, timer;
+  function pmax(){ return pt.clientWidth-6-pth.offsetWidth; }
+  pth.addEventListener('pointerdown',function(e){
+    if(e.width>28||e.height>28) return;
+    pdrag=true; poff=e.clientX-pth.getBoundingClientRect().left;
+    pth.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  pth.addEventListener('pointermove',function(e){
+    if(!pdrag) return;
+    var x=e.clientX-pt.getBoundingClientRect().left-poff;
+    x=Math.max(3,Math.min(3+pmax(),x));
+    pth.style.left=x+'px';
+    document.getElementById('plabel').style.opacity=String(1-(x-3)/pmax());
+    if(x>=3+pmax()-1){ pdrag=false; fire(); }
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){ pth.addEventListener(ev,function(){
+    if(!pdrag) return; pdrag=false; pth.style.left='3px'; document.getElementById('plabel').style.opacity='1';
+  }); });
+
+  function fire(){
+    document.getElementById('pidle').style.display='none';
+    document.getElementById('psent').style.display='block';
+    var n=45, el=document.getElementById('cdn');
+    timer=setInterval(function(){ n--; el.textContent=n;
+      if(n<=0){ clearInterval(timer); document.getElementById('pstatus').textContent='Dispatch requested · cancel window closed';
+        document.getElementById('abort').disabled=true; }
+    },1000);
+  }
+  document.getElementById('abort').addEventListener('click',function(){
+    clearInterval(timer);
+    document.getElementById('psent').style.display='none';
+    document.getElementById('pidle').style.display='block';
+    pth.style.left='3px'; document.getElementById('plabel').style.opacity='1';
+    document.getElementById('cdn').textContent='45'; document.getElementById('abort').disabled=false;
+    document.getElementById('pstatus').textContent='Transmitted to monitoring centre · verification in progress';
+  });
+
+  paint(); setOpen(false);
+  window.addEventListener('resize',function(){ if(open) place(idx); });
+})();
+</script>
